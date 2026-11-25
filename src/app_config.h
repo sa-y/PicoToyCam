@@ -1,0 +1,62 @@
+#ifndef APP_CONFIG_H
+#define APP_CONFIG_H
+
+/*
+ * ============================================================================
+ * Hardware Pinout & Bus Configuration
+ * ============================================================================
+ * Adafruit PiCowbell Adalogger uses SPI0 (microSD) and I2C0 (PCF8523 RTC).
+ * Arducam Mini 5MP Plus (OV5642) is connected to SPI1 and I2C1.
+ */
+
+/* --- microSD Card (SPI0 on PiCowbell Adalogger) --- */
+#define SD_SPI_PORT spi0
+#define SD_PIN_MISO 16
+#define SD_PIN_CS 17
+#define SD_PIN_SCK 18
+#define SD_PIN_MOSI 19
+#define SD_SPI_BAUDRATE (15625 * 1000) /* ~15.6 MHz */
+
+/* --- PCF8523 RTC (I2C0 on PiCowbell Adalogger) --- */
+#define PCF8523_I2C_PORT i2c0
+#define PCF8523_PIN_SDA 4
+#define PCF8523_PIN_SCL 5
+#define PCF8523_I2C_ADDR 0x68
+#define PCF8523_I2C_BAUDRATE (100 * 1000) /* 100 kHz */
+
+/* --- Arducam Mini 5MP Plus OV5642 (SPI1 & I2C1) --- */
+#define CAM_SPI_PORT spi1
+#define CAM_PIN_SCK 10
+#define CAM_PIN_MOSI 11
+#define CAM_PIN_MISO 12
+#define CAM_PIN_CS 13
+#define CAM_SPI_BAUDRATE (4 * 1000 * 1000) /* 4 MHz */
+
+#define CAM_I2C_PORT i2c1
+#define CAM_PIN_SDA 6
+#define CAM_PIN_SCL 7
+#define OV5642_I2C_ADDR 0x3C
+#define CAM_I2C_BAUDRATE (100 * 1000) /* 100 kHz */
+
+/*
+ * ============================================================================
+ * Application & Camera Capture Settings
+ * ============================================================================
+ */
+#ifndef CAM_DEFAULT_RESOLUTION
+#define CAM_DEFAULT_RESOLUTION OV5642_RES_1600x1200
+#endif
+
+/* JPEG quantization scale (0x02=high, 0x04=normal, 0x08=low) */
+#ifndef CAM_DEFAULT_JPEG_QUALITY
+#define CAM_DEFAULT_JPEG_QUALITY 0x04u
+#endif
+
+#define PHOTO_PREFIX "IMG_"
+#define PHOTO_EXT ".JPG"
+#define PHOTO_INDEX_DIGITS 4u
+#define MAX_PHOTO_INDEX 9999u
+#define CAPTURE_INTERVAL_MS (60 * 1000)
+#define RTC_WAIT_TIMEOUT_MS (65 * 1000)
+
+#endif /* APP_CONFIG_H */
