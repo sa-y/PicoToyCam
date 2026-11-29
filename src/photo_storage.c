@@ -2,7 +2,6 @@
 
 #include <ctype.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "app_config.h"
@@ -11,21 +10,22 @@
 #include "ff.h"
 #include "pico/stdlib.h"
 
+_Static_assert(PHOTO_MAX_FILES_PER_DIR >= 1u &&
+                   PHOTO_MAX_FILES_PER_DIR <= PHOTO_MAX_INDEX,
+               "PHOTO_MAX_FILES_PER_DIR must be in 1..PHOTO_MAX_INDEX");
+_Static_assert(PHOTO_MAX_DIR_PARTS >= 1u && PHOTO_MAX_DIR_PARTS <= 99u,
+               "PHOTO_MAX_DIR_PARTS must be in 1..99");
+
+#define PHOTO_DCIM_PATH "/" PHOTO_DCIM_DIR
 #define PHOTO_PREFIX_LEN (sizeof(PHOTO_PREFIX) - 1u)
 #define PHOTO_EXT_LEN (sizeof(PHOTO_EXT) - 1u)
 #define PHOTO_FILENAME_LEN (PHOTO_PREFIX_LEN + PHOTO_INDEX_DIGITS + PHOTO_EXT_LEN)
-#define PHOTO_FILENAME_BUF_SIZE (PHOTO_FILENAME_LEN + 1u)
+#define PHOTO_DATE_BASE_BUF_SIZE 16u
+#define PHOTO_DIR_PATH_BUF_SIZE 48u
+#define PHOTO_FILE_PATH_BUF_SIZE 64u
 #define SD_REMOUNT_DELAY_MS 50
 
 static FATFS g_fs;
-
-static inline void bitmap_set(uint8_t *bitmap, uint32_t idx) {
-  bitmap[idx >> 3] |= (uint8_t)(1u << (idx & 7u));
-}
-
-static inline bool bitmap_is_set(const uint8_t *bitmap, uint32_t idx) {
-  return (bitmap[idx >> 3] & (uint8_t)(1u << (idx & 7u))) != 0;
-}
 
 static bool ascii_iequals_n(const char *a, const char *b, size_t len) {
   for (size_t i = 0; i < len; i++) {
@@ -34,6 +34,67 @@ static bool ascii_iequals_n(const char *a, const char *b, size_t len) {
     }
   }
   return true;
+}
+
+static bool photo_date_equals(const photo_date_t *a, const photo_date_t *b) {
+  if (!a->valid && !b->valid) {
+    return true;
+  }
+  if (a->valid != b->valid) {
+    return false;
+  }
+  return a->year == b->year && a->month == b->month && a->day == b->day;
+}
+
+static void format_date_base(char *buf, size_t size, const photo_date_t *date) {
+  if (date != NULL && date->valid && date->year <= 9999u && date->month >= 1u &&
+      date->month <= 12u && date->day >= 1u && date->day <= 31u) {
+    snprintf(buf, size, "%04u%02u%02u", (unsigned)date->year,
+             (unsigned)date->month, (unsigned)date->day);
+  } else {
+    snprintf(buf, size, "%s", PHOTO_FALLBACK_DATE_DIR);
+  }
+}
+
+static void format_date_dir_path(char *buf, size_t size, const char *date_base,
+                                 uint32_t part) {
+  if (part <= 1u) {
+    snprintf(buf, size, "/%s/%s", PHOTO_DCIM_DIR, date_base);
+  } else {
+    snprintf(buf, size, "/%s/%s_%02lu", PHOTO_DCIM_DIR, date_base,
+             (unsigned long)part);
+  }
+}
+
+static void format_photo_file_path(char *buf, size_t size, const char *dir_path,
+                                   uint32_t index) {
+  snprintf(buf, size, "%s/%s%0*lu%s", dir_path, PHOTO_PREFIX,
+           (int)PHOTO_INDEX_DIGITS, (unsigned long)index, PHOTO_EXT);
+}
+
+static bool parse_date_dir_part(const char *fname, const char *date_base,
+                                uint32_t *out_part) {
+  size_t base_len = strlen(date_base);
+  size_t fname_len = strlen(fname);
+
+  if (fname_len == base_len && ascii_iequals_n(fname, date_base, base_len)) {
+    *out_part = 1u;
+    return true;
+  }
+
+  if (fname_len == base_len + 3u &&
+      ascii_iequals_n(fname, date_base, base_len) && fname[base_len] == '_' &&
+      isdigit((unsigned char)fname[base_len + 1u]) &&
+      isdigit((unsigned char)fname[base_len + 2u])) {
+    uint32_t val = (uint32_t)(fname[base_len + 1u] - '0') * 10u +
+                   (uint32_t)(fname[base_len + 2u] - '0');
+    if (val >= 2u && val <= PHOTO_MAX_DIR_PARTS) {
+      *out_part = val;
+      return true;
+    }
+  }
+
+  return false;
 }
 
 static bool parse_photo_index(const char *fname, uint32_t *out_idx) {
@@ -55,7 +116,7 @@ static bool parse_photo_index(const char *fname, uint32_t *out_idx) {
     val = (val * 10u) + (uint32_t)(digits[i] - '0');
   }
 
-  if (val < 1u || val > MAX_PHOTO_INDEX) {
+  if (val < 1u || val > PHOTO_MAX_INDEX) {
     return false;
   }
 
@@ -63,9 +124,23 @@ static bool parse_photo_index(const char *fname, uint32_t *out_idx) {
   return true;
 }
 
-static void format_photo_filename(char *buf, size_t size, uint32_t index) {
-  snprintf(buf, size, "%s%0*lu%s", PHOTO_PREFIX, (int)PHOTO_INDEX_DIGITS,
-           (unsigned long)index, PHOTO_EXT);
+static bool ensure_directory(const char *path) {
+  FRESULT fr = f_mkdir(path);
+  if (fr == FR_OK) {
+    return true;
+  }
+  if (fr == FR_EXIST) {
+    FILINFO fno;
+    FRESULT stat_fr = f_stat(path, &fno);
+    if (stat_fr == FR_OK && (fno.fattrib & AM_DIR) != 0) {
+      return true;
+    }
+    printf("Path %s exists but is not a directory (stat=%s/%d).\n", path,
+           FRESULT_str(stat_fr), stat_fr);
+    return false;
+  }
+  printf("f_mkdir(%s) failed: %s (%d)\n", path, FRESULT_str(fr), fr);
+  return false;
 }
 
 static bool fatfs_write_cb(const uint8_t *data, size_t len, void *ctx) {
@@ -78,6 +153,29 @@ static bool fatfs_write_cb(const uint8_t *data, size_t len, void *ctx) {
     return false;
   }
   return true;
+}
+
+void photo_storage_state_init(photo_storage_state_t *state) {
+  if (state != NULL) {
+    memset(state, 0, sizeof(*state));
+  }
+}
+
+void photo_storage_format_next_path(const photo_storage_state_t *state,
+                                    char *buf, size_t size) {
+  if (buf == NULL || size == 0u) {
+    return;
+  }
+  if (state == NULL || !state->initialized) {
+    buf[0] = '\0';
+    return;
+  }
+
+  char date_base[PHOTO_DATE_BASE_BUF_SIZE];
+  char dir_path[PHOTO_DIR_PATH_BUF_SIZE];
+  format_date_base(date_base, sizeof(date_base), &state->date);
+  format_date_dir_path(dir_path, sizeof(dir_path), date_base, state->dir_part);
+  format_photo_file_path(buf, size, dir_path, state->photo_index);
 }
 
 bool photo_storage_mount(void) {
@@ -101,112 +199,174 @@ bool photo_storage_remount(void) {
   return true;
 }
 
-photo_index_result_t photo_storage_find_next_index(uint32_t *out_index) {
-  if (out_index == NULL) {
+photo_index_result_t photo_storage_prepare_date(photo_storage_state_t *state,
+                                                const photo_date_t *date) {
+  if (state == NULL || date == NULL) {
     return PHOTO_INDEX_IO_ERROR;
   }
-  *out_index = 0;
 
-  /* Bitset for indices 1..MAX_PHOTO_INDEX */
-  static uint8_t used_bitmap[(MAX_PHOTO_INDEX + 8u) / 8u];
-  memset(used_bitmap, 0, sizeof(used_bitmap));
+  state->initialized = false;
+
+  char date_base[PHOTO_DATE_BASE_BUF_SIZE];
+  format_date_base(date_base, sizeof(date_base), date);
 
   DIR dir;
   FILINFO fno;
-  uint32_t max_idx = 0;
-
-  FRESULT fr = f_opendir(&dir, "/");
+  FRESULT fr = f_opendir(&dir, PHOTO_DCIM_PATH);
+  if (fr == FR_NO_PATH || fr == FR_NO_FILE) {
+    state->date = *date;
+    state->dir_part = 1u;
+    state->photo_index = 1u;
+    state->initialized = true;
+    return PHOTO_INDEX_OK;
+  }
   if (fr != FR_OK) {
-    printf("f_opendir(/) failed: %s (%d)\n", FRESULT_str(fr), fr);
+    printf("f_opendir(%s) failed: %s (%d)\n", PHOTO_DCIM_PATH, FRESULT_str(fr),
+           fr);
     return PHOTO_INDEX_IO_ERROR;
   }
 
+  uint32_t max_part = 0u;
   while (true) {
     fr = f_readdir(&dir, &fno);
     if (fr != FR_OK) {
-      printf("f_readdir(/) failed: %s (%d)\n", FRESULT_str(fr), fr);
+      printf("f_readdir(%s) failed: %s (%d)\n", PHOTO_DCIM_PATH,
+             FRESULT_str(fr), fr);
       f_closedir(&dir);
       return PHOTO_INDEX_IO_ERROR;
     }
     if (fno.fname[0] == '\0') {
       break;
     }
-    if (fno.fattrib & AM_DIR) {
+    if ((fno.fattrib & AM_DIR) == 0) {
       continue;
     }
 
-    uint32_t idx = 0;
-    if (parse_photo_index(fno.fname, &idx)) {
-      bitmap_set(used_bitmap, idx);
-      if (idx > max_idx) {
-        max_idx = idx;
-      }
+    uint32_t part = 0u;
+    if (parse_date_dir_part(fno.fname, date_base, &part) && part > max_part) {
+      max_part = part;
     }
   }
-
   f_closedir(&dir);
 
-  /* Prefer continuing right after the highest existing index */
-  if (max_idx < MAX_PHOTO_INDEX) {
-    *out_index = max_idx + 1u;
+  if (max_part == 0u) {
+    state->date = *date;
+    state->dir_part = 1u;
+    state->photo_index = 1u;
+    state->initialized = true;
     return PHOTO_INDEX_OK;
   }
 
-  /* If MAX_PHOTO_INDEX exists, find the lowest unused index without overwriting */
-  for (uint32_t idx = 1u; idx <= MAX_PHOTO_INDEX; idx++) {
-    if (!bitmap_is_set(used_bitmap, idx)) {
-      *out_index = idx;
-      return PHOTO_INDEX_OK;
-    }
+  char dir_path[PHOTO_DIR_PATH_BUF_SIZE];
+  format_date_dir_path(dir_path, sizeof(dir_path), date_base, max_part);
+
+  fr = f_opendir(&dir, dir_path);
+  if (fr != FR_OK) {
+    printf("f_opendir(%s) failed: %s (%d)\n", dir_path, FRESULT_str(fr), fr);
+    return PHOTO_INDEX_IO_ERROR;
   }
 
-  return PHOTO_INDEX_FULL;
+  uint32_t max_idx = 0u;
+  while (true) {
+    fr = f_readdir(&dir, &fno);
+    if (fr != FR_OK) {
+      printf("f_readdir(%s) failed: %s (%d)\n", dir_path, FRESULT_str(fr), fr);
+      f_closedir(&dir);
+      return PHOTO_INDEX_IO_ERROR;
+    }
+    if (fno.fname[0] == '\0') {
+      break;
+    }
+    if ((fno.fattrib & AM_DIR) != 0) {
+      continue;
+    }
+
+    uint32_t idx = 0u;
+    if (parse_photo_index(fno.fname, &idx) && idx > max_idx) {
+      max_idx = idx;
+    }
+  }
+  f_closedir(&dir);
+
+  if (max_idx < PHOTO_MAX_FILES_PER_DIR) {
+    state->dir_part = max_part;
+    state->photo_index = max_idx + 1u;
+  } else {
+    if (max_part >= PHOTO_MAX_DIR_PARTS) {
+      return PHOTO_INDEX_FULL;
+    }
+    state->dir_part = max_part + 1u;
+    state->photo_index = 1u;
+  }
+
+  state->date = *date;
+  state->initialized = true;
+  return PHOTO_INDEX_OK;
 }
 
-photo_save_result_t photo_storage_save_capture(uint32_t *photo_index) {
-  if (photo_index == NULL) {
+photo_save_result_t photo_storage_save_capture(photo_storage_state_t *state,
+                                               const photo_date_t *date) {
+  if (state == NULL || date == NULL) {
     return PHOTO_SAVE_ERR_STORAGE;
   }
 
-  if (*photo_index == 0 || *photo_index > MAX_PHOTO_INDEX) {
-    photo_index_result_t idx_res = photo_storage_find_next_index(photo_index);
+  if (!state->initialized || !photo_date_equals(&state->date, date) ||
+      state->dir_part == 0u || state->dir_part > PHOTO_MAX_DIR_PARTS ||
+      state->photo_index == 0u ||
+      state->photo_index > PHOTO_MAX_FILES_PER_DIR) {
+    photo_index_result_t idx_res = photo_storage_prepare_date(state, date);
     if (idx_res == PHOTO_INDEX_FULL) {
-      printf("Error: SD card photo index full (1..%u exist).\n",
-             MAX_PHOTO_INDEX);
+      printf("Error: SD card photo index full for date.\n");
       return PHOTO_SAVE_ERR_FULL;
     }
     if (idx_res != PHOTO_INDEX_OK) {
       (void)photo_storage_remount();
+      state->initialized = false;
       return PHOTO_SAVE_ERR_STORAGE;
     }
   }
 
-  char filename[PHOTO_FILENAME_BUF_SIZE];
+  char date_base[PHOTO_DATE_BASE_BUF_SIZE];
+  char dir_path[PHOTO_DIR_PATH_BUF_SIZE];
+  char filepath[PHOTO_FILE_PATH_BUF_SIZE];
   FIL fil;
   FRESULT fr = FR_EXIST;
 
-  /* Try current index; if the file already exists, rescan for a free slot */
+  format_date_base(date_base, sizeof(date_base), &state->date);
+
+  /* Try current slot; if the file already exists, rescan and retry once */
   for (int attempt = 0; attempt < 2; attempt++) {
-    format_photo_filename(filename, sizeof(filename), *photo_index);
-    fr = f_open(&fil, filename, FA_CREATE_NEW | FA_WRITE);
+    format_date_dir_path(dir_path, sizeof(dir_path), date_base,
+                         state->dir_part);
+    if (!ensure_directory(PHOTO_DCIM_PATH) || !ensure_directory(dir_path)) {
+      (void)photo_storage_remount();
+      state->initialized = false;
+      return PHOTO_SAVE_ERR_STORAGE;
+    }
+
+    format_photo_file_path(filepath, sizeof(filepath), dir_path,
+                           state->photo_index);
+    fr = f_open(&fil, filepath, FA_CREATE_NEW | FA_WRITE);
     if (fr != FR_EXIST) {
       break;
     }
-    photo_index_result_t idx_res = photo_storage_find_next_index(photo_index);
+
+    photo_index_result_t idx_res = photo_storage_prepare_date(state, date);
     if (idx_res == PHOTO_INDEX_FULL) {
-      printf("Error: No free photo index available (1..%u).\n",
-             MAX_PHOTO_INDEX);
+      printf("Error: No free photo index available.\n");
       return PHOTO_SAVE_ERR_FULL;
     }
     if (idx_res != PHOTO_INDEX_OK) {
       (void)photo_storage_remount();
+      state->initialized = false;
       return PHOTO_SAVE_ERR_STORAGE;
     }
   }
 
   if (fr != FR_OK) {
-    printf("f_open(%s) failed: %s (%d)\n", filename, FRESULT_str(fr), fr);
+    printf("f_open(%s) failed: %s (%d)\n", filepath, FRESULT_str(fr), fr);
     (void)photo_storage_remount();
+    state->initialized = false;
     return PHOTO_SAVE_ERR_STORAGE;
   }
 
@@ -216,20 +376,28 @@ photo_save_result_t photo_storage_save_capture(uint32_t *photo_index) {
 
   FRESULT close_fr = f_close(&fil);
   if (close_fr != FR_OK) {
-    printf("f_close(%s) failed: %s (%d)\n", filename, FRESULT_str(close_fr),
+    printf("f_close(%s) failed: %s (%d)\n", filepath, FRESULT_str(close_fr),
            close_fr);
   }
 
   if (cap_status != ARDUCAM_CAPTURE_OK || close_fr != FR_OK) {
-    f_unlink(filename);
+    f_unlink(filepath);
     if (cap_status == ARDUCAM_CAPTURE_ERR_WRITE || close_fr != FR_OK) {
       (void)photo_storage_remount();
+      state->initialized = false;
       return PHOTO_SAVE_ERR_STORAGE;
     }
     return PHOTO_SAVE_ERR_CAMERA;
   }
 
-  printf("Saved %s (%lu bytes)\n", filename, (unsigned long)bytes_written);
-  *photo_index = (*photo_index < MAX_PHOTO_INDEX) ? (*photo_index + 1u) : 0u;
+  printf("Saved %s (%lu bytes)\n", filepath, (unsigned long)bytes_written);
+  if (state->photo_index < PHOTO_MAX_FILES_PER_DIR) {
+    state->photo_index++;
+  } else if (state->dir_part < PHOTO_MAX_DIR_PARTS) {
+    state->dir_part++;
+    state->photo_index = 1u;
+  } else {
+    state->initialized = false;
+  }
   return PHOTO_SAVE_OK;
 }

@@ -52,10 +52,19 @@
 #define CAM_DEFAULT_JPEG_QUALITY 0x04u
 #endif
 
+#define PHOTO_DCIM_DIR "DCIM"
+#define PHOTO_FALLBACK_DATE_DIR "00000000"
 #define PHOTO_PREFIX "IMG_"
 #define PHOTO_EXT ".JPG"
 #define PHOTO_INDEX_DIGITS 4u
-#define MAX_PHOTO_INDEX 9999u
+#define PHOTO_MAX_INDEX 9999u
+
+/* Max photos per date folder before rolling over to YYYYMMDD_02.._99 */
+#ifndef PHOTO_MAX_FILES_PER_DIR
+#define PHOTO_MAX_FILES_PER_DIR 1000u
+#endif
+#define PHOTO_MAX_DIR_PARTS 99u
+
 #define CAPTURE_INTERVAL_MS (60 * 1000)
 #define RTC_WAIT_TIMEOUT_MS (65 * 1000)
 

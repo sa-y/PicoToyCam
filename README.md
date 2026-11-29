@@ -1,7 +1,7 @@
 # PicoToyCam
 
 Raspberry Pi Pico W を使用したトイデジカメ。  
-起動後、Adafruit PiCowbell Adalogger の RTC (PCF8523) を参照して毎分 0 秒に 1600x1200 の JPEG 写真を撮影し、microSD カードへ連番（`IMG_0001.JPG`, `IMG_0002.JPG`, ...）で保存します。
+起動後、Adafruit PiCowbell Adalogger の RTC (PCF8523) を参照して毎分 0 秒に 1600x1200 の JPEG 写真を撮影し、microSD カードの `/DCIM/YYYYMMDD/` 以下へ連番（`IMG_0001.JPG`, `IMG_0002.JPG`, ...）で保存します。
 
 ## ハードウェア
 * Raspberry Pi Pico W
@@ -36,7 +36,10 @@ PiCowbell Adalogger は `SPI0`（microSD）と `I2C0`（PCF8523 RTC）を使用�
 
 ## 動作仕様
 * **撮影タイミング**: PCF8523 RTC の秒が `00` になるタイミング（毎分0秒）で撮影します（RTC が検出できない場合は 60 秒タイマーにフォールバックします）。
-* **保存形式**: 1600x1200 JPEG (`IMG_0001.JPG` ～ `IMG_9999.JPG`)。再起動時は SD カード内の既存ファイルの最大番号 + 1 から連番を継続します。ファイルのタイムスタンプには PCF8523 RTC の日時が記録されます。
+* **保存形式**: 1600x1200 JPEG (`/DCIM/YYYYMMDD/IMG_0001.JPG` ～ `IMG_1000.JPG`)。
+  * 同一日付で 1 フォルダの上限枚数（初期値 1,000 枚）に達すると、自動的に `/DCIM/YYYYMMDD_02/IMG_0001.JPG` ～ `_99` へ分割して保存を継続します。
+  * RTC が未検出または時刻取得に失敗した場合は `/DCIM/00000000/` 以下へ保存します。
+  * 再起動時は対象日付の最新フォルダ内の最大番号 + 1 から連番を継続します。ファイルのタイムスタンプには PCF8523 RTC の日時が記録されます。
 * **LED 表示**:
   * 撮影・保存中: オンボード LED 点灯
   * SD カードマウント失敗: 3回点滅して5秒後にリトライ
@@ -77,8 +80,8 @@ PiCowbell Adalogger は `SPI0`（microSD）と `I2C0`（PCF8523 RTC）を使用�
 
 > **Note:** Arducam Mini 5MP Plus の内蔵 FIFO 容量は **512 KB** (`OV5642_MAX_FIFO_SIZE`) です。高解像度設定で被写体が細かく、1枚の JPEG サイズが 512 KB 以上になって保存エラー（LED 2回点滅）が出る場合は、`0x4407` を `0x08` に変更してファイルサイズを抑えてください。
 
-### 3. ファイル名・撮影タイミングの変更
-* **ファイル名・インターバル**: `src/app_config.h` の `PHOTO_PREFIX`（初期値 `"IMG_"`）、`PHOTO_EXT`（初期値 `".JPG"`）、`PHOTO_INDEX_DIGITS`（初期値 `4u`）、`CAPTURE_INTERVAL_MS`（フォールバック時の撮影間隔）で変更できます。
+### 3. ファイル名・フォルダ上限・撮影タイミングの変更
+* **ファイル名・フォルダ設定**: `src/app_config.h` の `PHOTO_DCIM_DIR`（初期値 `"DCIM"`）、`PHOTO_MAX_FILES_PER_DIR`（1 フォルダあたりの最大枚数、初期値 `1000u`、設定範囲 `1u`～`9999u`）、`PHOTO_PREFIX`（初期値 `"IMG_"`）、`PHOTO_EXT`（初期値 `".JPG"`）、`PHOTO_INDEX_DIGITS`（初期値 `4u`）、`CAPTURE_INTERVAL_MS`（フォールバック時の撮影間隔）で変更できます。
 * **撮影タイミング**: `src/main.c` の `scheduler_wait_next_shot()` で毎分 `00` 秒を待機しています。
 
 ## ビルド方法

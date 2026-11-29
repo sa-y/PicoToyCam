@@ -66,9 +66,23 @@ static void sync_aon_timer_from_rtc(const pcf8523_time_t *t) {
   }
 }
 
-static void scheduler_init(capture_scheduler_t *sched) {
+static photo_date_t photo_date_from_rtc(const pcf8523_time_t *t) {
+  photo_date_t d = {
+      .year = t->year,
+      .month = t->month,
+      .day = t->day,
+      .valid = true,
+  };
+  return d;
+}
+
+static void scheduler_init(capture_scheduler_t *sched,
+                           photo_date_t *out_initial_date) {
   sched->rtc_ok = false;
   sched->last_shot_min = -1;
+  if (out_initial_date != NULL) {
+    *out_initial_date = (photo_date_t){0};
+  }
 
   bool clock_integrity_lost = false;
   if (pcf8523_init(&clock_integrity_lost)) {
@@ -82,6 +96,9 @@ static void scheduler_init(capture_scheduler_t *sched) {
       printf("PCF8523 RTC ready: %04u-%02u-%02u %02u:%02u:%02u\n", t.year,
              t.month, t.day, t.hour, t.min, t.sec);
       sync_aon_timer_from_rtc(&t);
+      if (out_initial_date != NULL) {
+        *out_initial_date = photo_date_from_rtc(&t);
+      }
       if (t.sec != 0) {
         sched->last_shot_min = (int)t.min;
       }
@@ -96,7 +113,12 @@ static void scheduler_init(capture_scheduler_t *sched) {
   sched->next_fallback_shot = make_timeout_time_ms(CAPTURE_INTERVAL_MS);
 }
 
-static void scheduler_wait_next_shot(capture_scheduler_t *sched) {
+static void scheduler_wait_next_shot(capture_scheduler_t *sched,
+                                     photo_date_t *out_date) {
+  if (out_date != NULL) {
+    *out_date = (photo_date_t){0};
+  }
+
   if (!sched->rtc_ok) {
     sleep_until(sched->next_fallback_shot);
     sched->next_fallback_shot =
@@ -112,6 +134,9 @@ static void scheduler_wait_next_shot(capture_scheduler_t *sched) {
           (now.sec == 0 || sched->last_shot_min != -1)) {
         sched->last_shot_min = (int)now.min;
         sync_aon_timer_from_rtc(&now);
+        if (out_date != NULL) {
+          *out_date = photo_date_from_rtc(&now);
+        }
         return;
       }
     }
@@ -119,6 +144,9 @@ static void scheduler_wait_next_shot(capture_scheduler_t *sched) {
   }
 
   printf("Warning: RTC wait timed out, triggering fallback capture.\n");
+  if (out_date != NULL && pcf8523_read_time(&now)) {
+    *out_date = photo_date_from_rtc(&now);
+  }
 }
 
 int main(void) {
@@ -137,7 +165,8 @@ int main(void) {
 
   /* Initialize PCF8523 RTC and capture scheduler */
   capture_scheduler_t scheduler;
-  scheduler_init(&scheduler);
+  photo_date_t initial_date;
+  scheduler_init(&scheduler, &initial_date);
 
   /* Mount microSD card */
   while (!photo_storage_mount()) {
@@ -147,15 +176,19 @@ int main(void) {
   }
   printf("microSD mounted.\n");
 
-  uint32_t photo_index = 0;
-  photo_index_result_t idx_res = photo_storage_find_next_index(&photo_index);
+  photo_storage_state_t storage_state;
+  photo_storage_state_init(&storage_state);
+  photo_index_result_t idx_res =
+      photo_storage_prepare_date(&storage_state, &initial_date);
   if (idx_res == PHOTO_INDEX_OK) {
-    printf("Next photo index: %lu\n", (unsigned long)photo_index);
+    char next_path[64];
+    photo_storage_format_next_path(&storage_state, next_path,
+                                   sizeof(next_path));
+    printf("Next photo path: %s\n", next_path);
   } else if (idx_res == PHOTO_INDEX_FULL) {
-    printf("Warning: All photo indices (1..%u) are already used!\n",
-           MAX_PHOTO_INDEX);
+    printf("Warning: All photo indices for current date are already used!\n");
   } else {
-    printf("Warning: Failed to scan SD root directory; will retry on capture.\n");
+    printf("Warning: Failed to scan /DCIM directory; will retry on capture.\n");
   }
 
   /* Initialize Arducam Mini 5MP Plus (OV5642) */
@@ -174,10 +207,12 @@ int main(void) {
 
   while (true) {
     printf("Waiting for :00 second...\n");
-    scheduler_wait_next_shot(&scheduler);
+    photo_date_t shot_date;
+    scheduler_wait_next_shot(&scheduler, &shot_date);
 
     set_led(true);
-    photo_save_result_t res = photo_storage_save_capture(&photo_index);
+    photo_save_result_t res =
+        photo_storage_save_capture(&storage_state, &shot_date);
     set_led(false);
 
     if (res == PHOTO_SAVE_OK) {
