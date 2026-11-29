@@ -70,4 +70,60 @@ photo_save_result_t photo_storage_save_capture(photo_storage_state_t *state,
 void photo_storage_format_next_path(const photo_storage_state_t *state,
                                     char *buf, size_t size);
 
+#define PHOTO_FOLDER_NAME_MAX 16
+#define PHOTO_FILE_NAME_MAX 16
+
+typedef struct {
+  char name[PHOTO_FOLDER_NAME_MAX];
+} photo_folder_info_t;
+
+typedef struct {
+  uint16_t index;
+  uint32_t size;
+  uint16_t fdate;
+  uint16_t ftime;
+} photo_file_info_t;
+
+/**
+ * Validate that name strictly matches YYYYMMDD or YYYYMMDD_NN (02..99).
+ */
+bool photo_storage_is_valid_folder_name(const char *name);
+
+/**
+ * Validate that name strictly matches IMG_NNNN.JPG (case-insensitive).
+ */
+bool photo_storage_is_valid_photo_name(const char *name);
+
+/**
+ * Validate folder and filename, then format /DCIM/<folder>/<filename>.
+ */
+bool photo_storage_build_photo_path(const char *folder, const char *filename,
+                                    char *out_path, size_t size);
+
+/**
+ * Format a photo filename (e.g. IMG_0001.JPG) from its 1-based index.
+ */
+void photo_storage_format_photo_name(uint16_t index, char *buf, size_t size);
+
+/**
+ * Format FAT fdate/ftime fields into "YYYY-MM-DD HH:MM:SS" (or "" if unset).
+ */
+void photo_storage_format_fat_datetime(uint16_t fdate, uint16_t ftime,
+                                       char *buf, size_t size);
+
+/**
+ * Scan /DCIM for valid photo folders and return them sorted newest-first.
+ */
+bool photo_storage_list_folders(photo_folder_info_t *out, size_t max_count,
+                                size_t *out_count);
+
+/**
+ * List photos in /DCIM/<folder> sorted by index (descending if desc is true),
+ * returning the slice [offset, offset + limit).
+ */
+bool photo_storage_list_photos(const char *folder, uint32_t offset,
+                               uint32_t limit, bool desc,
+                               photo_file_info_t *out, size_t *out_count,
+                               uint32_t *out_total);
+
 #endif /* PHOTO_STORAGE_H */

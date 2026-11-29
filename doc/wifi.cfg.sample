@@ -1,0 +1,18 @@
+# PicoToyCam Wi-Fi configuration sample
+# Copy this file to the root of your microSD card as "/wifi.cfg"
+#
+# In Viewer mode:
+#   1. If "ssid" is configured, PicoToyCam tries to join that Wi-Fi network (STA mode).
+#   2. If "ssid" is empty or connection fails/times out, it falls back to SoftAP mode.
+
+# --- Station (STA) mode settings (connect to your router) ---
+ssid=YourWiFiSSID
+password=YourWiFiPassword
+
+# --- Optional: SoftAP fallback settings ---
+# ap_password must be 8-63 characters for WPA2, or empty for open AP.
+# ap_ssid=PicoToyCam
+# ap_password=picotoycam
+
+# --- Optional: mDNS hostname (accessible as http://<hostname>.local/) ---
+# hostname=picotoycam

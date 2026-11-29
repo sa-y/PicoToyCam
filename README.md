@@ -34,18 +34,44 @@ PiCowbell Adalogger は `SPI0`（microSD）と `I2C0`（PCF8523 RTC）を使用�
 | VCC | 電源 | - | 3V3 |
 | GND | グラウンド | - | GND |
 
+### モード切替スイッチ（閲覧モード用・任意）
+| 機能 | 接続 | Pico GPIO |
+| :--- | :--- | :--- |
+| モード切替スイッチ | GP15 ⇔ GND（内蔵プルアップ・レベル式） | GP15 |
+
+* 開放（High）でデフォルトモード（初期設定: 撮影モード `APP_MODE_CAPTURE`）、GND 短絡（Low）で反対のモード（閲覧モード `APP_MODE_VIEWER`）に切り替わります。
+* USB シリアルコンソールから `m` キーを送信することでもモードを切り替えられます。
+
 ## 動作仕様
-* **撮影タイミング**: PCF8523 RTC の秒が `00` になるタイミング（毎分0秒）で撮影します（RTC が検出できない場合は 60 秒タイマーにフォールバックします）。
+* **動作モード**:
+  * **撮影モード (`APP_MODE_CAPTURE`)**: PCF8523 RTC の秒が `00` になるタイミング（毎分0秒）で撮影します（RTC が検出できない場合は 60 秒タイマーにフォールバックします）。
+  * **閲覧モード (`APP_MODE_VIEWER`)**: Wi-Fi を起動し、Web ブラウザから microSD 内の写真一覧閲覧・拡大表示・ダウンロードが行えます（閲覧モード中は撮影を行いません）。
 * **保存形式**: 1600x1200 JPEG (`/DCIM/YYYYMMDD/IMG_0001.JPG` ～ `IMG_1000.JPG`)。
   * 同一日付で 1 フォルダの上限枚数（初期値 1,000 枚）に達すると、自動的に `/DCIM/YYYYMMDD_02/IMG_0001.JPG` ～ `_99` へ分割して保存を継続します。
   * RTC が未検出または時刻取得に失敗した場合は `/DCIM/00000000/` 以下へ保存します。
   * 再起動時は対象日付の最新フォルダ内の最大番号 + 1 から連番を継続します。ファイルのタイムスタンプには PCF8523 RTC の日時が記録されます。
 * **LED 表示**:
   * 撮影・保存中: オンボード LED 点灯
+  * 閲覧モード（Wi-Fi 接続待機中）: 高速点滅（150ms 周期）
+  * 閲覧モード（STA 接続済）: 1秒ごとに1回点滅
+  * 閲覧モード（SoftAP 起動中）: 1.5秒ごとに2回点滅
   * SD カードマウント失敗: 3回点滅して5秒後にリトライ
   * カメラ初期化失敗: 5回点滅して5秒後にリトライ
   * 撮影/保存エラー: 2回点滅
 * **シリアルログ**: USB CDC (`stdio_usb`) 経由でデバッグログを確認できます。
+
+## Web ブラウザでの写真閲覧方法（ハイブリッド Wi-Fi）
+
+1. **自宅/既存の Wi-Fi に接続する場合（STA モード）**:
+   * [doc/wifi.cfg.sample](doc/wifi.cfg.sample) を参考に、microSD カードのルートへ `/wifi.cfg` を作成して `ssid` と `password` を記入します。
+   * 閲覧モードへ切り替えると接続を試行し、成功後は `http://picotoycam.local/`（またはシリアルログに表示される IP アドレス）をブラウザで開きます。
+2. **外出先や `/wifi.cfg` 未設定の場合（SoftAP フォールバック）**:
+   * `/wifi.cfg` が無い場合や STA 接続に失敗・タイムアウト（既定 15 秒）した場合は、Pico W がアクセスポイントとして起動します。
+   * 初期設定の SSID `PicoToyCam` / パスワード `picotoycam` にスマホや PC から接続し、`http://192.168.4.1/` を開きます。
+   * > **Note:** スマートフォンの Chrome 等で `http://192.168.4.1/` に接続できない場合は、OS のアプリ設定でブラウザの「ローカルネットワーク」または「付近のデバイス」権限が許可されているか確認してください。
+3. **閲覧機能・RTC 時刻合わせ**:
+   * 日付フォルダ選択（新しい順）、ページネーション（12 枚/ページ）、グリッド/リスト表示切替、タップで拡大表示（前へ/次へ・スワイプ対応）および JPEG ダウンロードが可能です。
+   * 画面上部の「時刻合わせ」ボタンで、ブラウザの現在ローカル時刻を PCF8523 RTC に書き込めます（コイン電池挿入直後や時刻ズレ修正に使用できます）。
 
 ## 撮影設定の変更方法
 
@@ -83,6 +109,15 @@ PiCowbell Adalogger は `SPI0`（microSD）と `I2C0`（PCF8523 RTC）を使用�
 ### 3. ファイル名・フォルダ上限・撮影タイミングの変更
 * **ファイル名・フォルダ設定**: `src/app_config.h` の `PHOTO_DCIM_DIR`（初期値 `"DCIM"`）、`PHOTO_MAX_FILES_PER_DIR`（1 フォルダあたりの最大枚数、初期値 `1000u`、設定範囲 `1u`～`9999u`）、`PHOTO_PREFIX`（初期値 `"IMG_"`）、`PHOTO_EXT`（初期値 `".JPG"`）、`PHOTO_INDEX_DIGITS`（初期値 `4u`）、`CAPTURE_INTERVAL_MS`（フォールバック時の撮影間隔）で変更できます。
 * **撮影タイミング**: `src/main.c` の `scheduler_wait_next_shot()` で毎分 `00` 秒を待機しています。
+
+### 4. デフォルト動作モード・スイッチ・Wi-Fi 既定値の設定
+`src/app_config.h` の以下のマクロで変更できます：
+* `APP_DEFAULT_MODE`: デフォルトの動作モード（`APP_MODE_CAPTURE` または `APP_MODE_VIEWER`）
+* `MODE_SWITCH_TYPE`: スイッチ種別（初期値 `MODE_SWITCH_LEVEL`、タクトスイッチ用の `MODE_SWITCH_TOGGLE` も選択可能）
+* `MODE_SWITCH_GPIO`: モード切替スイッチの GPIO 番号（初期値 `15`）
+* `WIFI_COUNTRY_CODE`: Wi-Fi 国コード（初期値 `CYW43_COUNTRY_JAPAN`）
+* `WIFI_STA_SSID` / `WIFI_STA_PASSWORD`: `/wifi.cfg` が無い場合の既定 STA 設定
+* `WIFI_AP_SSID` / `WIFI_AP_PASSWORD` / `WIFI_HOSTNAME`: SoftAP の SSID・パスワードおよび mDNS ホスト名
 
 ## ビルド方法
 

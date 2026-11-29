@@ -50,11 +50,19 @@ add_executable(PicoToyCam
     src/cam_ov5642.c
     src/cam_ov5642_regs.c
     src/photo_storage.c
+    src/mode_switch.c
+    src/dhcp_server.c
+    src/wifi_manager.c
+    src/web_server.c
 )
 
 target_compile_options(PicoToyCam PRIVATE
     -Wall
     -Wextra
+)
+
+target_compile_definitions(PicoToyCam PRIVATE
+    CYW43_HOST_NAME="picotoycam"
 )
 
 pico_set_program_name(PicoToyCam "PicoToyCam")
@@ -71,7 +79,8 @@ target_include_directories(PicoToyCam PRIVATE
 
 target_link_libraries(PicoToyCam
     pico_stdlib
-    pico_cyw43_arch_none
+    pico_cyw43_arch_lwip_poll
+    pico_lwip_mdns
     hardware_spi
     hardware_i2c
     no-OS-FatFS-SD-SDIO-SPI-RPi-Pico

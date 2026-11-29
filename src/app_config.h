@@ -68,4 +68,63 @@
 #define CAPTURE_INTERVAL_MS (60 * 1000)
 #define RTC_WAIT_TIMEOUT_MS (65 * 1000)
 
+/*
+ * ============================================================================
+ * Operation Mode & Mode Switch Settings
+ * ============================================================================
+ */
+#define APP_MODE_CAPTURE 0
+#define APP_MODE_VIEWER 1
+
+#ifndef APP_DEFAULT_MODE
+#define APP_DEFAULT_MODE APP_MODE_CAPTURE
+#endif
+
+#define MODE_SWITCH_LEVEL 0
+#define MODE_SWITCH_TOGGLE 1
+
+#ifndef MODE_SWITCH_TYPE
+#define MODE_SWITCH_TYPE MODE_SWITCH_LEVEL
+#endif
+
+#ifndef MODE_SWITCH_GPIO
+#define MODE_SWITCH_GPIO 15
+#endif
+#define MODE_SWITCH_DEBOUNCE_MS 50
+
+/*
+ * ============================================================================
+ * Hybrid Wi-Fi & Web Photo Viewer Settings
+ * ============================================================================
+ */
+#ifndef WIFI_COUNTRY_CODE
+#define WIFI_COUNTRY_CODE CYW43_COUNTRY_JAPAN
+#endif
+
+#define WIFI_CONFIG_PATH "/wifi.cfg"
+
+#ifndef WIFI_STA_SSID
+#define WIFI_STA_SSID ""
+#endif
+#ifndef WIFI_STA_PASSWORD
+#define WIFI_STA_PASSWORD ""
+#endif
+#ifndef WIFI_STA_CONNECT_TIMEOUT_MS
+#define WIFI_STA_CONNECT_TIMEOUT_MS 15000
+#endif
+
+#ifndef WIFI_AP_SSID
+#define WIFI_AP_SSID "PicoToyCam"
+#endif
+#ifndef WIFI_AP_PASSWORD
+#define WIFI_AP_PASSWORD "picotoycam"
+#endif
+#ifndef WIFI_HOSTNAME
+#define WIFI_HOSTNAME "picotoycam"
+#endif
+
+#define WEB_SERVER_PORT 80
+#define WEB_MAX_CONNECTIONS 4
+#define WEB_FILE_CHUNK_SIZE 2048
+
 #endif /* APP_CONFIG_H */
