@@ -44,8 +44,22 @@ typedef bool (*arducam_write_cb_t)(const uint8_t *data, size_t len, void *ctx);
 const char *arducam_ov5642_resolution_str(ov5642_resolution_t res);
 
 /**
+ * Select the capture resolution and JPEG quality scale used by the next
+ * configuration pass. Takes effect on the next arducam_ov5642_init() call.
+ * Out-of-range resolutions fall back to 1600x1200.
+ */
+void arducam_ov5642_set_config(ov5642_resolution_t resolution,
+                               uint8_t jpeg_quality);
+
+/**
+ * Return the currently selected resolution / JPEG quality scale.
+ */
+ov5642_resolution_t arducam_ov5642_get_resolution(void);
+uint8_t arducam_ov5642_get_jpeg_quality(void);
+
+/**
  * Initialize SPI1, I2C1, ArduChip CPLD, and OV5642 sensor in JPEG mode
- * using CAM_DEFAULT_RESOLUTION and CAM_DEFAULT_JPEG_QUALITY.
+ * using the selected resolution and JPEG quality (see arducam_ov5642_set_config).
  * Safe to call repeatedly for recovery; bus/GPIO setup is performed once.
  * Returns true if SPI communication and OV5642 chip ID check succeed.
  */

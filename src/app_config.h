@@ -52,6 +52,24 @@
 #define CAM_DEFAULT_JPEG_QUALITY 0x04u
 #endif
 
+/* Resolution / JPEG scale used in timer capture mode */
+#ifndef CAM_TIMER_RESOLUTION
+#define CAM_TIMER_RESOLUTION CAM_DEFAULT_RESOLUTION
+#endif
+#ifndef CAM_TIMER_JPEG_QUALITY
+#define CAM_TIMER_JPEG_QUALITY CAM_DEFAULT_JPEG_QUALITY
+#endif
+
+/* Resolution / JPEG scale used in shutter button capture mode.
+ * The ArduChip FIFO guard (OV5642_MAX_FIFO_SIZE) rejects frames of 512 KB or
+ * more, so the high resolution default pairs with the lower quality setting. */
+#ifndef CAM_SHUTTER_RESOLUTION
+#define CAM_SHUTTER_RESOLUTION OV5642_RES_2592x1944
+#endif
+#ifndef CAM_SHUTTER_JPEG_QUALITY
+#define CAM_SHUTTER_JPEG_QUALITY 0x08u
+#endif
+
 #define PHOTO_DCIM_DIR "DCIM"
 #define PHOTO_FALLBACK_DATE_DIR "00000000"
 #define PHOTO_PREFIX "IMG_"
@@ -72,9 +90,21 @@
  * ============================================================================
  * Operation Mode & Mode Switch Settings
  * ============================================================================
+ * Both mode select switches are wired between the GPIO and GND and use the
+ * internal pull-up, so a closed switch means "selected" and an unwired pin
+ * means "not selected".
+ *
+ *   SW_MODE (GP15)  SW_SHUTTER (GP21)  Selected mode
+ *   open            open               APP_DEFAULT_MODE (CAPTURE by default)
+ *   open            closed             APP_MODE_SHUTTER
+ *   closed          (don't care)       APP_MODE_VIEWER
+ *
+ * Note: GP15 is shared with the optional SD card detect jumper ("SD Det") on
+ * the Adafruit PiCowbell Adalogger. Keep that jumper open.
  */
-#define APP_MODE_CAPTURE 0
-#define APP_MODE_VIEWER 1
+#define APP_MODE_CAPTURE 0 /* Timer capture every minute at :00 */
+#define APP_MODE_SHUTTER 1 /* Single capture triggered by the shutter button */
+#define APP_MODE_VIEWER 2  /* Wi-Fi web viewer */
 
 #ifndef APP_DEFAULT_MODE
 #define APP_DEFAULT_MODE APP_MODE_CAPTURE
@@ -90,7 +120,25 @@
 #ifndef MODE_SWITCH_GPIO
 #define MODE_SWITCH_GPIO 15
 #endif
+#ifndef MODE_SHUTTER_SWITCH_GPIO
+#define MODE_SHUTTER_SWITCH_GPIO 21
+#endif
 #define MODE_SWITCH_DEBOUNCE_MS 50
+
+/*
+ * ============================================================================
+ * Shutter Button (shutter capture mode)
+ * ============================================================================
+ * Wired between SHUTTER_GPIO and GND with the internal pull-up enabled.
+ * One press takes exactly one photo: the button has to be released again
+ * before the next capture is accepted.
+ */
+#ifndef SHUTTER_GPIO
+#define SHUTTER_GPIO 20
+#endif
+#define SHUTTER_DEBOUNCE_MS 30  /* Press/release debounce window */
+#define SHUTTER_COOLDOWN_MS 300 /* Minimum time between accepted presses */
+#define SHUTTER_POLL_STEP_MS 20 /* Idle wait step of the shutter loop */
 
 /*
  * ============================================================================

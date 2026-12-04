@@ -73,6 +73,8 @@ typedef struct {
 } jpeg_stream_filter_t;
 
 static bool s_bus_initialized = false;
+static ov5642_resolution_t s_resolution = CAM_TIMER_RESOLUTION;
+static uint8_t s_jpeg_quality = CAM_TIMER_JPEG_QUALITY;
 
 static inline void cs_low(void) { gpio_put(CAM_PIN_CS, 0); }
 
@@ -159,6 +161,19 @@ const char *arducam_ov5642_resolution_str(ov5642_resolution_t res) {
   return "unknown";
 }
 
+void arducam_ov5642_set_config(ov5642_resolution_t resolution,
+                               uint8_t jpeg_quality) {
+  if ((unsigned)resolution >= OV5642_RES_COUNT) {
+    resolution = CAM_TIMER_RESOLUTION;
+  }
+  s_resolution = resolution;
+  s_jpeg_quality = jpeg_quality;
+}
+
+ov5642_resolution_t arducam_ov5642_get_resolution(void) { return s_resolution; }
+
+uint8_t arducam_ov5642_get_jpeg_quality(void) { return s_jpeg_quality; }
+
 static void arducam_bus_init(void) {
   if (s_bus_initialized) {
     return;
@@ -231,7 +246,7 @@ static bool ov5642_configure_jpeg(void) {
   sleep_ms(CAM_SENSOR_SETTLE_DELAY_MS);
 
   if (!wr_sensor_regs16_8(OV5642_JPEG_Capture_QSXGA) ||
-      !wr_sensor_regs16_8(get_resolution_reglist(CAM_DEFAULT_RESOLUTION))) {
+      !wr_sensor_regs16_8(get_resolution_reglist(s_resolution))) {
     printf("OV5642 JPEG capture config failed!\n");
     return false;
   }
@@ -243,7 +258,7 @@ static bool ov5642_configure_jpeg(void) {
                          OV5642_ARRAY_CTRL01_DEFAULT) ||
       !wr_sensor_reg16_8(OV5642_REG_TIMING_HS_LOW,
                          OV5642_TIMING_HS_LOW_DEFAULT) ||
-      !wr_sensor_reg16_8(OV5642_REG_JPEG_CTRL07, CAM_DEFAULT_JPEG_QUALITY)) {
+      !wr_sensor_reg16_8(OV5642_REG_JPEG_CTRL07, s_jpeg_quality)) {
     printf("OV5642 register tuning failed!\n");
     return false;
   }

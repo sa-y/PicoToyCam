@@ -7,6 +7,7 @@
 #include "mode_switch.h"
 #include "photo_storage.h"
 #include "rtc_pcf8523.h"
+#include "shutter_button.h"
 #include "web_server.h"
 #include "wifi_manager.h"
 #include "pico/cyw43_arch.h"
@@ -111,7 +112,8 @@ static void scheduler_init(capture_scheduler_t *sched,
   sched->next_fallback_shot = make_timeout_time_ms(CAPTURE_INTERVAL_MS);
 }
 
-static void scheduler_resync_after_viewer(capture_scheduler_t *sched) {
+/* Restart the minute boundary tracking after leaving the capture loop. */
+static void scheduler_resync(capture_scheduler_t *sched) {
   sched->last_shot_min = -1;
   pcf8523_time_t t;
   if (pcf8523_read_time(&t)) {
@@ -180,21 +182,71 @@ static bool scheduler_wait_next_shot(capture_scheduler_t *sched,
   return true;
 }
 
-static bool ensure_camera_initialized(bool *cam_ready) {
-  if (*cam_ready) {
+/*
+ * Make sure the camera is initialized with the resolution and JPEG quality
+ * configured for the given mode (CAM_SHUTTER_* for shutter capture,
+ * CAM_TIMER_* otherwise). Reinitializes the sensor when the mode config differs
+ * from the active one. Returns false if the mode changed while retrying.
+ */
+static bool ensure_camera_ready(app_mode_t mode, bool *cam_ready) {
+  bool shutter_mode = (mode == APP_MODE_VAL_SHUTTER);
+  ov5642_resolution_t resolution =
+      shutter_mode ? CAM_SHUTTER_RESOLUTION : CAM_TIMER_RESOLUTION;
+  uint8_t quality =
+      shutter_mode ? CAM_SHUTTER_JPEG_QUALITY : CAM_TIMER_JPEG_QUALITY;
+
+  if (*cam_ready && arducam_ov5642_get_resolution() == resolution &&
+      arducam_ov5642_get_jpeg_quality() == quality) {
     return true;
   }
+
+  arducam_ov5642_set_config(resolution, quality);
+  *cam_ready = false;
+
   while (!arducam_ov5642_init()) {
     printf("Arducam OV5642 init failed. Retrying...\n");
     blink_error(LED_ERR_CAM_INIT);
-    if (!sleep_ms_check_mode(INIT_RETRY_DELAY_MS, APP_MODE_VAL_CAPTURE)) {
+    if (!sleep_ms_check_mode(INIT_RETRY_DELAY_MS, mode)) {
       return false;
     }
   }
-  printf("Arducam OV5642 initialized (%s JPEG).\n",
-         arducam_ov5642_resolution_str(CAM_DEFAULT_RESOLUTION));
+  printf("Arducam OV5642 initialized (%s JPEG, quality 0x%02x).\n",
+         arducam_ov5642_resolution_str(resolution), quality);
   *cam_ready = true;
   return true;
+}
+
+/* Capture one frame and store it on the SD card, with LED indication. */
+static photo_save_result_t take_photo(photo_storage_state_t *state,
+                                      const photo_date_t *date) {
+  set_led(true);
+  photo_save_result_t res = photo_storage_save_capture(state, date);
+  set_led(false);
+  return res;
+}
+
+static void handle_capture_result(photo_save_result_t res,
+                                  unsigned int *consecutive_cam_errors) {
+  if (res == PHOTO_SAVE_OK) {
+    *consecutive_cam_errors = 0;
+    return;
+  }
+
+  blink_error(LED_ERR_CAPTURE);
+
+  if (res == PHOTO_SAVE_ERR_CAMERA) {
+    (*consecutive_cam_errors)++;
+    if (*consecutive_cam_errors >= CAM_REINIT_FAILURE_THRESHOLD) {
+      printf("Camera failed %u times consecutively; reinitializing...\n",
+             *consecutive_cam_errors);
+      if (arducam_ov5642_init()) {
+        printf("Arducam OV5642 reinitialized.\n");
+        *consecutive_cam_errors = 0;
+      }
+    }
+  } else {
+    *consecutive_cam_errors = 0;
+  }
 }
 
 static bool viewer_abort_check(void) {
@@ -248,6 +300,59 @@ static void run_viewer_mode(void) {
   printf("Exited VIEWER mode.\n");
 }
 
+/*
+ * SHUTTER mode: take exactly one photo per shutter button press using the
+ * CAM_SHUTTER_* resolution / JPEG quality. The button has to be released
+ * between shots. Returns when the mode switch leaves APP_MODE_VAL_SHUTTER.
+ */
+static void run_shutter_mode(photo_storage_state_t *storage_state,
+                             bool *cam_ready,
+                             unsigned int *consecutive_cam_errors) {
+  printf("Entering SHUTTER mode (button on GP%d)...\n", SHUTTER_GPIO);
+  shutter_flush(); /* Ignore a button that is already held down */
+
+  while (true) {
+    app_mode_t cur;
+    mode_switch_poll(&cur);
+    if (cur != APP_MODE_VAL_SHUTTER) {
+      break;
+    }
+
+    if (!ensure_camera_ready(cur, cam_ready)) {
+      break;
+    }
+
+    if (!shutter_poll()) {
+      sleep_ms(SHUTTER_POLL_STEP_MS);
+      continue;
+    }
+
+    photo_date_t shot_date = {0};
+    pcf8523_time_t now;
+    if (pcf8523_read_time(&now)) {
+      shot_date = photo_date_from_rtc(&now);
+      pcf8523_sync_aon_timer(&now);
+    } else {
+      printf("Warning: PCF8523 time unavailable, saving under /%s/%s.\n",
+             PHOTO_DCIM_DIR, PHOTO_FALLBACK_DATE_DIR);
+    }
+
+    char target_path[64];
+    photo_storage_format_next_path(storage_state, target_path,
+                                   sizeof(target_path));
+
+    photo_save_result_t res = take_photo(storage_state, &shot_date);
+    handle_capture_result(res, consecutive_cam_errors);
+    printf("%s %s\n", res == PHOTO_SAVE_OK ? "Saved" : "Capture failed:",
+           target_path);
+
+    /* Require a fresh press; drop a button that is still held down. */
+    shutter_flush();
+  }
+
+  printf("Exited SHUTTER mode.\n");
+}
+
 int main(void) {
   stdio_init_all();
   sleep_ms(USB_ENUM_DELAY_MS); /* Brief delay for USB CDC enumeration */
@@ -263,10 +368,11 @@ int main(void) {
   set_led(false);
 
   mode_switch_init();
-  printf("Initial mode: %s (GPIO%d, default=%s)\n",
-         mode_switch_get_mode() == APP_MODE_VAL_VIEWER ? "VIEWER" : "CAPTURE",
-         MODE_SWITCH_GPIO,
-         APP_DEFAULT_MODE == APP_MODE_VIEWER ? "VIEWER" : "CAPTURE");
+  shutter_init();
+  printf("Initial mode: %s (select switches on GP%d/GP%d, default=%s)\n",
+         mode_switch_name(mode_switch_get_mode()), MODE_SWITCH_GPIO,
+         MODE_SHUTTER_SWITCH_GPIO,
+         mode_switch_name((app_mode_t)APP_DEFAULT_MODE));
 
   /* Initialize PCF8523 RTC and capture scheduler */
   capture_scheduler_t scheduler;
@@ -308,12 +414,19 @@ int main(void) {
 
     if (cur == APP_MODE_VAL_VIEWER) {
       run_viewer_mode();
-      scheduler_resync_after_viewer(&scheduler);
+      scheduler_resync(&scheduler);
       photo_storage_state_init(&storage_state);
       continue;
     }
 
-    if (!ensure_camera_initialized(&cam_ready)) {
+    if (cur == APP_MODE_VAL_SHUTTER) {
+      run_shutter_mode(&storage_state, &cam_ready, &consecutive_cam_errors);
+      /* Avoid an immediate shot when the timer mode is re-entered. */
+      scheduler_resync(&scheduler);
+      continue;
+    }
+
+    if (!ensure_camera_ready(cur, &cam_ready)) {
       continue;
     }
 
@@ -323,31 +436,8 @@ int main(void) {
       continue;
     }
 
-    set_led(true);
-    photo_save_result_t res =
-        photo_storage_save_capture(&storage_state, &shot_date);
-    set_led(false);
-
-    if (res == PHOTO_SAVE_OK) {
-      consecutive_cam_errors = 0;
-      continue;
-    }
-
-    blink_error(LED_ERR_CAPTURE);
-
-    if (res == PHOTO_SAVE_ERR_CAMERA) {
-      consecutive_cam_errors++;
-      if (consecutive_cam_errors >= CAM_REINIT_FAILURE_THRESHOLD) {
-        printf("Camera failed %u times consecutively; reinitializing...\n",
-               consecutive_cam_errors);
-        if (arducam_ov5642_init()) {
-          printf("Arducam OV5642 reinitialized.\n");
-          consecutive_cam_errors = 0;
-        }
-      }
-    } else {
-      consecutive_cam_errors = 0;
-    }
+    photo_save_result_t res = take_photo(&storage_state, &shot_date);
+    handle_capture_result(res, &consecutive_cam_errors);
   }
 
   return 0;
