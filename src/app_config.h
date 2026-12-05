@@ -139,6 +139,9 @@
 #define SHUTTER_DEBOUNCE_MS 30  /* Press/release debounce window */
 #define SHUTTER_COOLDOWN_MS 300 /* Minimum time between accepted presses */
 #define SHUTTER_POLL_STEP_MS 20 /* Idle wait step of the shutter loop */
+#ifndef SHUTTER_SERIAL_KEY
+#define SHUTTER_SERIAL_KEY 'p' /* Serial console key to take a photo in SHUTTER mode */
+#endif
 
 /*
  * ============================================================================

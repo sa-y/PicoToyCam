@@ -51,6 +51,7 @@ add_executable(PicoToyCam
     src/cam_ov5642_regs.c
     src/photo_storage.c
     src/mode_switch.c
+    src/serial_input.c
     src/shutter_button.c
     src/dhcp_server.c
     src/wifi_manager.c

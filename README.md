@@ -55,7 +55,7 @@ PiCowbell Adalogger は `SPI0`（microSD）と `I2C0`（PCF8523 RTC）を使用�
 | ショート | 問わない | 閲覧（`APP_MODE_VIEWER`） |
 
 * 既定モードが `APP_MODE_CAPTURE` のため、SW1 だけを使えば従来と同じ操作感（ショートで閲覧モード）です。
-* USB シリアルコンソールの `m`（CAPTURE→SHUTTER→VIEWER と順送り）/ `c` / `s` / `v`（直接指定）でも切り替えられます。スイッチを動かすとシリアル指定は解除されます。
+* USB シリアルコンソールの `m`（CAPTURE→SHUTTER→VIEWER と順送り）/ `c` / `s` / `v`（直接指定）でも切り替えられます。スイッチを動かすとシリアル指定は解除されます。また、通常撮影モード中は `p` キーでシャッターを切ることができます。
 * シャッターボタンは **1 押しで 1 枚だけ**撮影し、離すまで次の撮影は行いません。
 
 > **Note:** GP15 は PiCowbell Adalogger の SD Detect ジャンパと共通です。ジャンパをショートすると SW1 が使用できません。
@@ -63,7 +63,7 @@ PiCowbell Adalogger は `SPI0`（microSD）と `I2C0`（PCF8523 RTC）を使用�
 ## 動作仕様
 * **動作モード**:
   * **タイマー撮影モード (`APP_MODE_CAPTURE`)**: PCF8523 RTC の秒が `00` になるタイミング（毎分0秒）で撮影します（RTC が検出できない場合は 60 秒タイマーにフォールバックします）。解像度・JPEG 品質は `CAM_TIMER_RESOLUTION` / `CAM_TIMER_JPEG_QUALITY`（既定 1600x1200 / `0x04`）。
-  * **通常撮影モード (`APP_MODE_SHUTTER`)**: シャッターボタン（既定 GP20）を 1 回押すと 1 枚撮影します。`CAM_SHUTTER_RESOLUTION` / `CAM_SHUTTER_JPEG_QUALITY`（既定 2592x1944 / `0x08`）を使い、モード移行時にカメラを再初期化します（約 1.5 秒）。
+  * **通常撮影モード (`APP_MODE_SHUTTER`)**: シャッターボタン（既定 GP20）を 1 回押すか、USB シリアルコンソールから `p` キー（`SHUTTER_SERIAL_KEY`）を送信すると 1 枚撮影します。`CAM_SHUTTER_RESOLUTION` / `CAM_SHUTTER_JPEG_QUALITY`（既定 2592x1944 / `0x08`）を使い、モード移行時にカメラを再初期化します（約 1.5 秒）。
   * **閲覧モード (`APP_MODE_VIEWER`)**: Wi-Fi を起動し、Web ブラウザから microSD 内の写真一覧閲覧・拡大表示・ダウンロードが行えます（閲覧モード中は撮影を行いません）。
 * **保存形式**: JPEG (`/DCIM/YYYYMMDD/IMG_0001.JPG` ～ `IMG_1000.JPG`)。
   * 同一日付で 1 フォルダの上限枚数（初期値 1,000 枚）に達すると、自動的に `/DCIM/YYYYMMDD_02/IMG_0001.JPG` ～ `_99` へ分割して保存を継続します。
@@ -145,6 +145,7 @@ PiCowbell Adalogger は `SPI0`（microSD）と `I2C0`（PCF8523 RTC）を使用�
 * `MODE_SWITCH_DEBOUNCE_MS`: SW1 / SW2 のデバウンス時間（初期値 `50`）
 * `SHUTTER_GPIO`: シャッターボタンの GPIO 番号（初期値 `20`）
 * `SHUTTER_DEBOUNCE_MS` / `SHUTTER_COOLDOWN_MS` / `SHUTTER_POLL_STEP_MS`: シャッターボタンのデバウンス時間、受理間隔の最小値、待機ループのポーリング間隔（初期値 `30` / `300` / `20`）
+* `SHUTTER_SERIAL_KEY`: 通常撮影モードでシャッターを切るシリアル入力キー（初期値 `'p'`）
 * `WIFI_COUNTRY_CODE`: Wi-Fi 国コード（初期値 `CYW43_COUNTRY_JAPAN`）
 * `WIFI_STA_SSID` / `WIFI_STA_PASSWORD`: `/wifi.cfg` が無い場合の既定 STA 設定
 * `WIFI_AP_SSID` / `WIFI_AP_PASSWORD` / `WIFI_HOSTNAME`: SoftAP の SSID・パスワードおよび mDNS ホスト名

@@ -7,6 +7,7 @@
 #include "mode_switch.h"
 #include "photo_storage.h"
 #include "rtc_pcf8523.h"
+#include "serial_input.h"
 #include "shutter_button.h"
 #include "web_server.h"
 #include "wifi_manager.h"
@@ -308,8 +309,15 @@ static void run_viewer_mode(void) {
 static void run_shutter_mode(photo_storage_state_t *storage_state,
                              bool *cam_ready,
                              unsigned int *consecutive_cam_errors) {
-  printf("Entering SHUTTER mode (button on GP%d)...\n", SHUTTER_GPIO);
-  shutter_flush(); /* Ignore a button that is already held down */
+  printf("Entering SHUTTER mode (button on GP%d, serial key '%c')...\n",
+         SHUTTER_GPIO, SHUTTER_SERIAL_KEY);
+  if (!ensure_camera_ready(APP_MODE_VAL_SHUTTER, cam_ready)) {
+    printf("Exited SHUTTER mode.\n");
+    return;
+  }
+  /* Ignore held buttons or serial triggers sent before the camera was ready. */
+  shutter_flush();
+  serial_input_flush_shutter();
 
   while (true) {
     app_mode_t cur;
@@ -322,10 +330,14 @@ static void run_shutter_mode(photo_storage_state_t *storage_state,
       break;
     }
 
-    if (!shutter_poll()) {
+    bool by_button = shutter_poll();
+    bool by_serial = serial_input_take_shutter_cmd();
+    if (!by_button && !by_serial) {
       sleep_ms(SHUTTER_POLL_STEP_MS);
       continue;
     }
+
+    printf("Shutter triggered (%s).\n", by_button ? "button" : "serial");
 
     photo_date_t shot_date = {0};
     pcf8523_time_t now;
@@ -346,8 +358,9 @@ static void run_shutter_mode(photo_storage_state_t *storage_state,
     printf("%s %s\n", res == PHOTO_SAVE_OK ? "Saved" : "Capture failed:",
            target_path);
 
-    /* Require a fresh press; drop a button that is still held down. */
+    /* Require a fresh trigger; drop inputs made during capture. */
     shutter_flush();
+    serial_input_flush_shutter();
   }
 
   printf("Exited SHUTTER mode.\n");

@@ -1,9 +1,8 @@
 #include "mode_switch.h"
 
-#include <stdio.h>
-
 #include "hardware/gpio.h"
 #include "pico/stdlib.h"
+#include "serial_input.h"
 
 static app_mode_t g_current_mode = APP_MODE_VAL_CAPTURE;
 
@@ -110,7 +109,8 @@ bool mode_switch_poll(app_mode_t *out_mode) {
                       &g_shutter_sw_active, &g_shutter_sw_raw_change, now);
 #endif
 
-  int key = getchar_timeout_us(0);
+  serial_input_poll();
+  serial_mode_cmd_t cmd = serial_input_take_mode_cmd();
   bool key_used = false;
   app_mode_t next_mode = g_current_mode;
 
@@ -127,23 +127,24 @@ bool mode_switch_poll(app_mode_t *out_mode) {
   }
 #endif
 
-  switch (key) {
-    case 'm':
+  switch (cmd) {
+    case SERIAL_MODE_CMD_CYCLE:
       next_mode = next_mode_in_cycle(next_mode);
       key_used = true;
       break;
-    case 'c':
+    case SERIAL_MODE_CMD_CAPTURE:
       next_mode = APP_MODE_VAL_CAPTURE;
       key_used = true;
       break;
-    case 's':
+    case SERIAL_MODE_CMD_SHUTTER:
       next_mode = APP_MODE_VAL_SHUTTER;
       key_used = true;
       break;
-    case 'v':
+    case SERIAL_MODE_CMD_VIEWER:
       next_mode = APP_MODE_VAL_VIEWER;
       key_used = true;
       break;
+    case SERIAL_MODE_CMD_NONE:
     default:
       break;
   }
