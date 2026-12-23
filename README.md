@@ -44,6 +44,13 @@ Adafruit PiCowbell Adalogger 上の Raspberry Pi Pico W と Arducam Mini 5MP Plu
 
 > **Note:** GP15 は PiCowbell Adalogger の SD Detect ジャンパと共有です。SW1 を使用する場合はジャンパを開放しておいてください。
 
+### 状態表示 LED
+| 機能 | 接続 | Pico GPIO |
+| :--- | :--- | :--- |
+| 状態表示 LED | GP2（Pin 4）⇔ GND（Pin 3）（アノードを GP2、カソードを GND） | GP2 |
+
+抵抗内蔵 LED（3.3V 対応）または電流制限抵抗を直列に入れた LED を使用します。`src/app_config.h` の `STATUS_LED_GPIO` を `-1` に変更してビルドすると、Pico W の内蔵 LED に戻せます。
+
 ## ビルドと書き込み
 
 ```bash

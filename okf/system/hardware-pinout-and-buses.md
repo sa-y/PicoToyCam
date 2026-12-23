@@ -3,7 +3,7 @@ id: hardware-pinout-and-buses
 type: architecture-decision
 tags: [system, hardware, gpio, spi, i2c]
 status: active
-source_files: [src/app_config.h, src/sd_hw_config.c, src/rtc_pcf8523.c, src/cam_ov5642.c]
+source_files: [src/app_config.h, src/main.c, src/sd_hw_config.c, src/rtc_pcf8523.c, src/cam_ov5642.c]
 ---
 
 # ハードウェアピン配置とバス分離
@@ -30,6 +30,12 @@ Adafruit PiCowbell Adalogger が `spi0`（microSD）および `i2c0`（PCF8523 R
 | SW1（モード選択） | `MODE_SWITCH_GPIO` | GP15 | レベル式では閲覧モード選択、トグル式では順送り |
 | SW2（通常撮影選択） | `MODE_SHUTTER_SWITCH_GPIO` | GP21 | レベル式で通常撮影モード選択 |
 | シャッターボタン | `SHUTTER_GPIO` | GP20 | 通常撮影モードで 1 枚撮影をトリガ |
+
+## 出力 GPIO 割り当て
+
+| 機能 | 定数 | 既定 GPIO | 用途 |
+| :--- | :--- | :--- | :--- |
+| 状態表示 LED | `STATUS_LED_GPIO` / `STATUS_LED_ACTIVE_LOW` | GP2（`-1` で内蔵 LED） | 起動・撮影・Wi-Fi 接続状態およびエラー点滅表示（既定は High 点灯。抵抗内蔵 LED または電流制限抵抗を直列接続して GND へ配線） |
 
 ## ハードウェア制約
 

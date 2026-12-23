@@ -145,6 +145,21 @@
 
 /*
  * ============================================================================
+ * Status LED Settings
+ * ============================================================================
+ * External status LED wired between STATUS_LED_GPIO and GND (with a
+ * current-limiting resistor or built-in resistor).
+ * Set STATUS_LED_GPIO to -1 to use the Pico W onboard CYW43 LED instead.
+ */
+#ifndef STATUS_LED_GPIO
+#define STATUS_LED_GPIO 2
+#endif
+#ifndef STATUS_LED_ACTIVE_LOW
+#define STATUS_LED_ACTIVE_LOW 0
+#endif
+
+/*
+ * ============================================================================
  * Hybrid Wi-Fi & Web Photo Viewer Settings
  * ============================================================================
  */

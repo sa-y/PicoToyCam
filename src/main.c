@@ -11,6 +11,7 @@
 #include "shutter_button.h"
 #include "web_server.h"
 #include "wifi_manager.h"
+#include "hardware/gpio.h"
 #include "pico/cyw43_arch.h"
 #include "pico/stdlib.h"
 
@@ -36,12 +37,30 @@ typedef struct {
   absolute_time_t next_fallback_shot;
 } capture_scheduler_t;
 
+#if STATUS_LED_GPIO < 0
 static bool g_led_available = false;
+#endif
 
 static void set_led(bool on) {
+#if STATUS_LED_GPIO >= 0
+#if STATUS_LED_ACTIVE_LOW
+  gpio_put(STATUS_LED_GPIO, on ? 0 : 1);
+#else
+  gpio_put(STATUS_LED_GPIO, on ? 1 : 0);
+#endif
+#else
   if (g_led_available) {
     cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, on ? 1 : 0);
   }
+#endif
+}
+
+static void led_init(void) {
+#if STATUS_LED_GPIO >= 0
+  gpio_init(STATUS_LED_GPIO);
+  set_led(false);
+  gpio_set_dir(STATUS_LED_GPIO, GPIO_OUT);
+#endif
 }
 
 static void blink_error(led_error_pattern_t count) {
@@ -371,9 +390,21 @@ int main(void) {
   sleep_ms(USB_ENUM_DELAY_MS); /* Brief delay for USB CDC enumeration */
   printf("PicoToyCam starting...\n");
 
-  if (cyw43_arch_init_with_country(WIFI_COUNTRY_CODE) == 0) {
-    g_led_available = true;
+  bool cyw43_ok = (cyw43_arch_init_with_country(WIFI_COUNTRY_CODE) == 0);
+  if (!cyw43_ok) {
+    printf("Warning: CYW43 init failed; Wi-Fi will be unavailable.\n");
   }
+#if STATUS_LED_GPIO < 0
+  g_led_available = cyw43_ok;
+#endif
+
+  led_init();
+#if STATUS_LED_GPIO >= 0
+  printf("Status LED: GP%d (active-%s)\n", STATUS_LED_GPIO,
+         STATUS_LED_ACTIVE_LOW ? "low" : "high");
+#else
+  printf("Status LED: onboard CYW43 LED\n");
+#endif
 
   /* Quick startup blink */
   set_led(true);

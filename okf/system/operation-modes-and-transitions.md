@@ -21,7 +21,7 @@ source_files: [src/main.c, src/mode_switch.h, src/app_config.h]
 ## 起動シーケンス
 
 1. `stdio_init_all()` の後、`USB_ENUM_DELAY_MS`（`1500` ms）待機して USB CDC 列挙を待つ。
-2. `cyw43_arch_init_with_country(WIFI_COUNTRY_CODE)` を実行。成功時のみオンボード LED を有効化し、`STARTUP_BLINK_MS`（`200` ms）の起動点滅を 1 回行う。
+2. `cyw43_arch_init_with_country(WIFI_COUNTRY_CODE)` を実行して Wi-Fi を初期化する（失敗時は警告ログを出力。`STATUS_LED_GPIO < 0` の場合のみその結果を `g_led_available` に反映する）。続いて `led_init()` で外付け状態表示 LED GPIO（`STATUS_LED_GPIO >= 0` 時）を初期化し、`STARTUP_BLINK_MS`（`200` ms）の起動点滅を 1 回行う。
 3. `mode_switch_init()` と `shutter_init()` で入力ピンを初期化する。
 4. `scheduler_init()` で PCF8523 RTC の検出・AON Timer 同期・初回日付取得を行う。
 5. `photo_storage_mount()` が成功するまで、`LED_ERR_SD_MOUNT` 点滅と `INIT_RETRY_DELAY_MS`（`5000` ms）待機でリトライする。

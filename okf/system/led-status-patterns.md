@@ -3,12 +3,15 @@ id: led-status-patterns
 type: convention
 tags: [system, led, diagnostics]
 status: active
-source_files: [src/main.c]
+source_files: [src/main.c, src/app_config.h]
 ---
 
-# オンボード LED 表示パターン
+# 状態表示 LED パターン
 
-オンボード LED（`CYW43_WL_GPIO_LED_PIN`）は、`cyw43_arch_init_with_country()` が `0` を返した場合のみ `g_led_available = true` となり制御される。
+状態表示 LED は `STATUS_LED_GPIO`（既定値 `2`）で選択される。
+
+- `STATUS_LED_GPIO >= 0`（既定）の場合、外付け GPIO を `led_init()` で出力初期化し（初期状態は消灯を先に出力してから方向設定）、`gpio_put()` で制御する。極性は `STATUS_LED_ACTIVE_LOW`（既定値 `0`、High 点灯）で指定する。
+- `STATUS_LED_GPIO < 0`（例: `-1`）の場合、Pico W 内蔵 LED（`CYW43_WL_GPIO_LED_PIN`）を使用し、`cyw43_arch_init_with_country()` が `0` を返した場合のみ `g_led_available = true` となり制御される。
 
 ## 状態別パターン
 
