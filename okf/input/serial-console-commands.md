@@ -25,10 +25,10 @@ USB CDC 標準入力から `getchar_timeout_us(0)` による非ブロッキン�
 
 - `serial_input_poll()` は 1 回の呼び出しあたり最大 `SERIAL_INPUT_POLL_MAX_BYTES`（`64` バイト）を読み出す。
 - モードコマンドは単一スロット `g_pending_mode_cmd` に保持され、複数届いた場合は最新のコマンドで上書きされる。
-- `serial_input_take_mode_cmd()` は保持値を返すと同時に `SERIAL_MODE_CMD_NONE` へクリアする。
+- `serial_input_take_mode_cmd()` は保持値を返すと同時に `SERIAL_MODE_CMD_NONE` にクリアする。
 
 ## シャッター連打抑止と競合回避
 
-- `SHUTTER_SERIAL_KEY` は `shutter_cooldown_elapsed()` が `true` のときのみ `g_pending_shutter = true` にセットされる。
+- `SHUTTER_SERIAL_KEY` は `shutter_cooldown_elapsed()` が `true` のときのみ `g_pending_shutter` が `true` にセットされる。
 - `serial_input_take_shutter_cmd()` はフラグを消費し、クールダウン経過済みであれば新たに `SHUTTER_COOLDOWN_MS`（`300` ms）のクールダウンを開始して `true` を返す。
-- `serial_input_flush_shutter()` は **先に `serial_input_poll()` で受信バイトをドレインしてから** `g_pending_shutter = false` とクールダウン再設定を行う。これにより、撮影中に送られたシャッター連打だけを破棄し、同時に送られたモード切替キー（`m`/`c`/`s`/`v`）は失わずに保持する。
+- `serial_input_flush_shutter()` は **先に `serial_input_poll()` で受信バイトをドレインしてから** `g_pending_shutter` を `false` にクリアし、クールダウンを再設定する。これにより、撮影中に送られたシャッター連打だけを破棄し、同時に送られたモード切替キー（`m`/`c`/`s`/`v`）は失わずに保持する。

@@ -35,4 +35,4 @@ RP2040 + CYW43439（`pico_cyw43_arch_lwip_poll`）向けに、低メモリ消費
 - `DHCP_DOES_ARP_CHECK = 0`, `LWIP_DHCP_DOES_ACD_CHECK = 0` により STA 接続時のアドレス取得を高速化している。
 - mDNS 用設定: `LWIP_IGMP = 1`, `LWIP_MDNS_RESPONDER = 1`, `LWIP_NUM_NETIF_CLIENT_DATA = 1`, `MDNS_MAX_SERVICES = 1`, `LWIP_NETIF_HOSTNAME = 1`, `LWIP_NETIF_*_CALLBACK = 1`。
 - `MEMP_NUM_SYS_TIMEOUT` は内部必要数に `+ 6` スロット追加して mDNS・DHCP タイマー枠を確保する。
-- リリースサイズ・性能重視のため `LWIP_STATS = 0`, `LWIP_DEBUG = 0`。チェックサムは `LWIP_CHKSUM_ALGORITHM = 3`。
+- バイナリサイズ削減・性能重視のため `LWIP_STATS = 0`, `LWIP_DEBUG = 0`。チェックサムは `LWIP_CHKSUM_ALGORITHM = 3`。

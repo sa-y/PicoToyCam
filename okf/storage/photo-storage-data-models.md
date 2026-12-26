@@ -21,7 +21,7 @@ source_files: [src/photo_storage.h, src/photo_storage.c]
 ### `photo_storage_state_t`
 | フィールド | 型 | 説明 |
 | :--- | :--- | :--- |
-| `date` | `photo_date_t` | 現在追跡中の日付 |
+| `date` | `photo_date_t` | 現在管理中の日付 |
 | `dir_part` | `uint32_t` | フォルダパート番号（`1` → `YYYYMMDD`, `2..99` → `YYYYMMDD_02..`） |
 | `photo_index` | `uint32_t` | 次回保存する連番（`1..PHOTO_MAX_FILES_PER_DIR`） |
 | `initialized` | `bool` | スキャン済みで有効な状態か |
@@ -42,4 +42,4 @@ source_files: [src/photo_storage.h, src/photo_storage.c]
 - `year = ((fdate >> 9) & 0x7F) + 1980`
 - `month = (fdate >> 5) & 0x0F`, `day = fdate & 0x1F`
 - `hour = (ftime >> 11) & 0x1F`, `min = (ftime >> 5) & 0x3F`, `sec = (ftime & 0x1F) * 2`（FAT 仕様の 2 秒分解能）
-- `fdate == 0` または各フィールドが範囲外（`month` 1..12, `day` 1..31, `hour` 0..23, `min` 0..59, `sec` 0..59）の場合は空文字列を返す。
+- `fdate == 0` または各フィールドが有効範囲（`month`: 1..12, `day`: 1..31, `hour`: 0..23, `min`: 0..59, `sec`: 0..59）外の場合は空文字列を返す。

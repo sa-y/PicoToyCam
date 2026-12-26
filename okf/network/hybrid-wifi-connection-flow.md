@@ -14,17 +14,17 @@ source_files: [src/wifi_manager.c, src/wifi_manager.h, src/app_config.h]
 
 ## 起動フロー (`wifi_manager_start`)
 
-1. `wifi_manager_stop()` で既存状態を確実に解放し、`load_wifi_config()` で `/wifi.cfg`（未設定項目は `app_config.h` 既定値）を読み込む。
+1. `wifi_manager_stop()` で既存の接続やリソースを確実に解放し、`load_wifi_config()` で `/wifi.cfg`（未設定項目は `app_config.h` 既定値）を読み込む。
 2. **STA 接続試行 (`try_connect_sta`)**:
-   - `g_cfg.sta_ssid` が空文字ならスキップし、直ちに SoftAP へ進む。
-   - `g_cfg.sta_pass` が非空なら `CYW43_AUTH_WPA2_AES_PSK`、空なら `CYW43_AUTH_OPEN` で `cyw43_arch_wifi_connect_async()` を開始する。
+   - `g_cfg.sta_ssid` が空文字列ならスキップし、直ちに SoftAP へ進む。
+   - `g_cfg.sta_pass` が空でなければ `CYW43_AUTH_WPA2_AES_PSK`、空なら `CYW43_AUTH_OPEN` で `cyw43_arch_wifi_connect_async()` を開始する。
    - `WIFI_STA_CONNECT_TIMEOUT_MS`（`15000` ms）まで `WIFI_POLL_STEP_MS`（`10` ms）間隔で `cyw43_arch_poll()` を呼ぶ。
    - 各周期で `abort_cb()` を評価し、`true`（モード切替等）なら即座に STA を無効化して `WIFI_STATE_OFF` に戻る。
-   - `CYW43_LINK_UP` かつ非ゼロ IPv4 アドレス取得で `WIFI_STATE_STA_READY` へ遷移し、ホスト名と mDNS を登録する。
+   - `CYW43_LINK_UP` となり、ゼロ以外の IPv4 アドレスを取得すると `WIFI_STATE_STA_READY` へ遷移し、ホスト名と mDNS を登録する。
    - `CYW43_LINK_FAIL` / `CYW43_LINK_NONET` / `CYW43_LINK_BADAUTH` 検出時はタイムアウトを待たず即失敗とする。
 3. **SoftAP フォールバック (`start_softap`)**:
    - `abort_cb()` による中断でなければ SoftAP を起動する。
-   - `ap_pass` が `8` 文字以上なら `CYW43_AUTH_WPA2_AES_PSK`、空文字なら `CYW43_AUTH_OPEN`（パスワード `NULL`）。
+   - `ap_pass` が `8` 文字以上なら `CYW43_AUTH_WPA2_AES_PSK`、空文字列なら `CYW43_AUTH_OPEN`（パスワード `NULL`）を使用する。
    - `1〜7` 文字の場合は警告ログを出して既定値 `WIFI_AP_PASSWORD`（`"picotoycam"`）へ差し替える。
    - `dhcp_server_init()` に失敗した場合は SoftAP を無効化して `WIFI_STATE_ERROR` を返す。成功すれば `WIFI_STATE_AP_READY` となり mDNS を登録する。
 

@@ -33,9 +33,9 @@ SW1 が最優先であり、SW2 が閉じていても SW1 が閉じれば閲覧�
 
 ## デバウンス仕様
 
-`debounce_switch()` は各ピンの生レベルが変化するたびに基準時刻 `raw_change` をリセットし、生レベルが `MODE_SWITCH_DEBOUNCE_MS`（`50` ms）連続で維持された場合にのみ確定状態（`active`）を更新して `true` を返す。
+`debounce_switch()` は各ピンの生の信号レベルが変化するたびに基準時刻 `raw_change` をリセットし、その状態が `MODE_SWITCH_DEBOUNCE_MS`（`50` ms）連続で維持された場合にのみ確定状態（`active`）を更新して `true` を返す。
 
 ## シリアルコマンドとの協調（レベル式）
 
 - `mode_switch_poll()` 内でシリアルモードコマンド（`m` / `c` / `s` / `v`）を受理すると、`g_serial_override = true` および `g_serial_mode = next_mode` となり、物理スイッチ状態を上書きする。
-- 物理スイッチのいずれかのデバウンス確定状態が変化（`switch_changed == true`）すると、`g_serial_override = false` へ解除され、現在の物理スイッチ位置から導出されるモードへ復帰する。
+- 物理スイッチのいずれかのデバウンス確定状態が変化（`switch_changed == true`）すると、`g_serial_override` が `false` に戻り上書きが解除され、現在の物理スイッチ位置から導出されるモードへ復帰する。

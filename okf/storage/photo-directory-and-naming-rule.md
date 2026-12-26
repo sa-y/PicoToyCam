@@ -19,7 +19,7 @@ source_files: [src/photo_storage.c, src/photo_storage.h, src/app_config.h]
 
 ## 日付不明時フォールバック
 
-`date == NULL`、`date->valid == false`、または `year <= 9999`, `month 1..12`, `day 1..31` の条件を満たさない場合は、`PHOTO_FALLBACK_DATE_DIR`（`"00000000"`）を使用する。
+`date == NULL`、`date->valid == false`、または条件（`year <= 9999`、`month` が `1..12`、`day` が `1..31`）のいずれかを満たさない場合は、`PHOTO_FALLBACK_DATE_DIR`（`"00000000"`）を使用する。
 
 ## フォルダ分割（ロールオーバー）
 
@@ -34,6 +34,6 @@ Web サーバ等から渡されるパス要素は以下の厳格な検証を通�
 - **`photo_storage_is_valid_folder_name(name)`**:
   - 長さ `8` の全数字（`YYYYMMDD`）、または長さ `11` の `YYYYMMDD_NN`（`NN` は `02`〜`PHOTO_MAX_DIR_PARTS`）のみ許可する。
 - **`photo_storage_is_valid_photo_name(name)`**:
-  - `parse_photo_index()` を用い、大文字小文字非依存で厳密長 `12` 文字（`IMG_NNNN.JPG`、番号 `1..9999`）のみ許可する。
+  - `parse_photo_index()` を用い、大文字・小文字を区別せず、ちょうど `12` 文字（`IMG_NNNN.JPG`、番号 `1..9999`）のもののみ許可する。
 - **`photo_storage_build_photo_path(folder, filename, out_path, size)`**:
   - 両検証に合格した場合のみ `/DCIM/<folder>/<filename>` を生成する。`..` や `/` を含む不正入力はすべて拒否される。

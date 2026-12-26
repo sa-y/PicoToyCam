@@ -14,4 +14,4 @@ source_files: [src/web_server.h, src/web_server.c, src/web_ui.h]
 
 - [http-server-architecture.md](http-server-architecture.md) — 同時接続制御、状態機械、ゼロコピー/ストリーミング送信、タイムアウト
 - [http-api-spec.md](http-api-spec.md) — 全 HTTP エンドポイント、クエリパラメータ、JSON スキーマ、エラー応答
-- [web-ui-behavior.md](web-ui-behavior.md) — 自己完結 SPA、直列サムネイル読込み、ライトボックス、RTC 時刻合わせ UI
+- [web-ui-behavior.md](web-ui-behavior.md) — 自己完結 SPA、直列サムネイル読み込み、ライトボックス、RTC 時刻合わせ UI

@@ -22,15 +22,15 @@ source_files: [src/photo_storage.c, src/photo_storage.h, src/sd_hw_config.c]
 
 ## 保存とロールバック (`photo_storage_save_capture`)
 
-1. `state` が未初期化、日付が変化、または `dir_part` / `photo_index` が範囲外なら `photo_storage_prepare_date()` を実行する。
+1. `state` が未初期化、日付が変化した、または `dir_part` / `photo_index` が範囲外なら `photo_storage_prepare_date()` を実行する。
 2. `/DCIM` および日付ディレクトリを `ensure_directory()`（既存時は `f_stat()` で `AM_DIR` を確認）で確保する。
 3. `f_open(&fil, filepath, FA_CREATE_NEW | FA_WRITE)` で新規作成する。`FR_EXIST` の場合は再スキャンして最大 1 回だけリトライする。
-4. `arducam_ov5642_capture(fatfs_write_cb, &fil, &bytes_written)` でストリーミング書き込みし、完了後に `f_close(&fil)` する。
-5. **失敗時ロールバック**: `cap_status != ARDUCAM_CAPTURE_OK` または `f_close()` 失敗時は `f_unlink(filepath)` で不完全ファイルを削除する。書込みまたはクローズ失敗時はリマウントして `PHOTO_SAVE_ERR_STORAGE`、それ以外の撮影失敗時は `PHOTO_SAVE_ERR_CAMERA` を返す。
+4. `arducam_ov5642_capture(fatfs_write_cb, &fil, &bytes_written)` でストリーミング書き込みし、完了後に `f_close(&fil)` を呼び出す。
+5. **失敗時ロールバック**: `cap_status != ARDUCAM_CAPTURE_OK` または `f_close()` 失敗時は `f_unlink(filepath)` で不完全ファイルを削除する。書き込みまたはクローズ失敗時はリマウントして `PHOTO_SAVE_ERR_STORAGE`、それ以外の撮影失敗時は `PHOTO_SAVE_ERR_CAMERA` を返す。
 6. 成功時は `photo_index` をインクリメントし、フォルダ上限到達時は次パートの `1` へ進める（最終パートも上限なら `initialized = false`）。
 
 ## 閲覧用一覧スキャンと制約
 
 - スタック消費を抑えるため静的スキャンバッファを使用する: フォルダ一覧 `g_folder_scan_buf[PHOTO_MAX_FOLDERS_SCAN (256)]`、写真一覧 `g_photo_scan_buf[PHOTO_MAX_FILES_PER_DIR]`。
-- `photo_storage_list_folders()` は有効フォルダ名を日付降順・同一日付内はパート降順（例: `20261223_02` が `20261223` より先）に `qsort()` して返す。`/DCIM` 未作成時は空一覧で成功扱いとする。
+- `photo_storage_list_folders()` は有効フォルダ名を日付降順・同一日付内はパート降順（例: `20261223_02` が `20261223` より先）に `qsort()` でソートして返す。`/DCIM` 未作成時は空一覧で成功扱いとする。
 - `photo_storage_list_photos()` はインデックス昇順または降順（`desc`）にソートし、`[offset, offset + limit)` の範囲だけを出力バッファへコピーし、`*out_total` にフォルダ内総枚数を返す。

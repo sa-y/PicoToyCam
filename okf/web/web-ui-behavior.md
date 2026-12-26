@@ -8,7 +8,7 @@ source_files: [src/web_ui.h]
 
 # Web UI（SPA）の挙動
 
-`src/web_ui.h` の `WEB_UI_HTML` に HTML / CSS / JavaScript をすべてインライン格納した自己完結型シングルページアプリである。外部 CDN 等へのリクエストを一切行わず、SoftAP のオフライン環境で完結して動作する。
+`src/web_ui.h` の `WEB_UI_HTML` に HTML / CSS / JavaScript をすべてインライン格納した自己完結型シングルページアプリである。外部 CDN 等へのリクエストを一切行わず、SoftAP のオフライン環境でも単体で動作する。
 
 ## 一覧表示とページネーション
 
@@ -29,5 +29,5 @@ source_files: [src/web_ui.h]
 
 ## RTC 時刻表示・時刻合わせ
 
-- ページ読込時と「更新」ボタン押下時に `GET /api/rtc` を取得し、以降はクライアント側 `setInterval(..., 1000)` で 1 秒ずつ進めて表示する。
+- ページ読み込み時と「更新」ボタン押下時に `GET /api/rtc` を呼び出して時刻を取得し、以降はクライアント側 `setInterval(..., 1000)` で 1 秒ずつ進めて表示する。
 - 「時刻合わせ」ボタン押下時はブラウザのローカル現在時刻を `YYYY-MM-DDTHH:MM:SS` 形式へ整形し、`POST /api/rtc?time=...` で送信して表示を更新する。

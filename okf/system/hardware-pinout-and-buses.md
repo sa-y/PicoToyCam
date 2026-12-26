@@ -40,4 +40,4 @@ Adafruit PiCowbell Adalogger が `spi0`（microSD）および `i2c0`（PCF8523 R
 ## ハードウェア制約
 
 - **GP15 共有制約**: GP15 は Adafruit PiCowbell Adalogger のオプション「SD Det」（カード検出）ジャンパと共有されている。SW1 を使用するため、このジャンパは開放のまま維持する必要がある。
-- `sd_get_by_num(num)` は `num == 0` のみ単一 `sd_card_t` を返し、それ以外は `NULL` を返す。
+- `sd_get_by_num(num)` は `num == 0` の場合のみ単一の `sd_card_t` を返し、それ以外は `NULL` を返す。
